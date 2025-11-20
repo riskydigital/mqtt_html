@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Klien Web MQTT Penuh (v2)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+    
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f9;
+        }
+        .container {
+            max-width: 800px;
+            margin: auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: #007bff;
+        }
+        h2 {
+            color: #333;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 5px;
+            margin-bottom: 20px;
+        }
+        .section {
+            margin-bottom: 20px;
+            padding: 15px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        input[type="text"],
+        input[type="number"],
+        input[type="password"],
+        select,
+        textarea {
+            width: calc(100% - 12px);
+            padding: 8px;
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        #log-area {
+            height: 200px;
+            overflow-y: scroll;
+            background-color: #eee;
+            padding: 10px;
+            border-radius: 4px;
+            white-space: pre-wrap; 
+            font-size: 0.9em;
+        }
+        #json-display-area {
+            background-color: #e8f5e9; 
+            padding: 10px; 
+            border-radius: 4px; 
+            font-family: monospace; 
+            white-space: pre-wrap;
+            min-height: 50px;
+        }
+        .input-group {
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🚀 Klien Web MQTT</h1>
+
+    <div class="section">
+        <h2>🔌 Pengaturan Broker</h2>
+        <div class="input-group">
+            <label for="broker-ip">IP Broker:</label>
+            <input type="text" id="broker-ip" value="broker.hivemq.com">
+        </div>
+        <div class="input-group">
+            <label for="port">Port (Websocket, contoh: 8000/8083):</label>
+            <input type="number" id="port" value="8000">
+        </div>
+        <div class="input-group">
+            <label for="client-id">Client ID (Biarkan kosong untuk ID acak):</label>
+            <input type="text" id="client-id" value="">
+        </div>
+        <div class="input-group">
+            <label for="username">Username:</label>
+            <input type="text" id="username">
+        </div>
+        <div class="input-group">
+            <label for="password">Password:</label>
+            <input type="password" id="password">
+        </div>
+        <button id="connect-btn">Connect</button>
+        <button id="disconnect-btn" disabled>Disconnect</button>
+        <p id="connection-status">Status: **Disconnected**</p>
+    </div>
+
+    <div class="section">
+        <h2>📥 Subscribe Pesan</h2>
+        <div class="input-group">
+            <label for="sub-topic">Topik Subscribe:</label>
+            <input type="text" id="sub-topic" placeholder="e.g., test/topic">
+        </div>
+        <div class="input-group">
+            <label for="sub-qos">QoS Subscribe:</label>
+            <select id="sub-qos">
+                <option value="0">0 (At most once)</option>
+                <option value="1">1 (At least once)</option>
+                <option value="2">2 (Exactly once)</option>
+            </select>
+        </div>
+        <button id="subscribe-btn" disabled>Subscribe</button>
+        <button id="unsubscribe-btn" disabled>Unsubscribe</button>
+    </div>
+
+    <div class="section">
+        <h2>📤 Publish Pesan</h2>
+        <div class="input-group">
+            <label for="pub-topic">Topik Publish:</label>
+            <input type="text" id="pub-topic" placeholder="e.g., test/topic">
+        </div>
+        <div class="input-group">
+            <label for="pub-qos">QoS Publish:</label>
+            <select id="pub-qos">
+                <option value="0">0</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+            </select>
+        </div>
+        <div class="input-group">
+            <label for="retained">Retained:</label>
+            <select id="retained">
+                <option value="false">False</option>
+                <option value="true">True</option>
+            </select>
+        </div>
+        <div class="input-group">
+            <label for="message">Pesan (Coba format JSON!):</label>
+            <textarea id="message" rows="5" placeholder='{"status": "OK", "nilai": 42}'></textarea>
+        </div>
+        <button id="publish-btn" disabled>Publish</button>
+    </div>
+
+    <div class="section">
+        <h2>📊 Data JSON Terakhir Diterima</h2>
+        <div id="json-display-area">
+            Belum ada data JSON yang diterima.
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>📜 Log Pesan dan Status</h2>
+        <button id="clear-log-btn" style="background-color: #dc3545;">Clear Log</button>
+        <div id="log-area" style="margin-top: 10px;"></div>
+    </div>
+</div>
+
+<script>
+    // --- Elemen Antarmuka ---
+    const brokerIpInput = document.getElementById('broker-ip');
+    const portInput = document.getElementById('port');
+    const clientIdInput = document.getElementById('client-id');
+    const usernameInput = document.getElementById('username');
+    const passwordInput = document.getElementById('password');
+    const connectBtn = document.getElementById('connect-btn');
+    const disconnectBtn = document.getElementById('disconnect-btn');
+    const connectionStatus = document.getElementById('connection-status');
+    const subTopicInput = document.getElementById('sub-topic');
+    const subQosSelect = document.getElementById('sub-qos');
+    const subscribeBtn = document.getElementById('subscribe-btn');
+    const unsubscribeBtn = document.getElementById('unsubscribe-btn');
+    const pubTopicInput = document.getElementById('pub-topic');
+    const pubQosSelect = document.getElementById('pub-qos');
+    const retainedSelect = document.getElementById('retained');
+    const messageTextarea = document.getElementById('message');
+    const publishBtn = document.getElementById('publish-btn');
+    const logArea = document.getElementById('log-area');
+    const jsonDisplayArea = document.getElementById('json-display-area');
+    const clearLogBtn = document.getElementById('clear-log-btn'); // Tombol baru
+
+    // --- Variabel MQTT Global ---
+    let client = null;
+
+    // --- FUNGSI LOGGING DAN UI ---
+
+    function log(message, type = 'info') {
+        const now = new Date().toLocaleTimeString();
+        let color = 'black';
+        if (type === 'error') color = 'red';
+        if (type === 'success') color = 'green';
+        if (type === 'message') color = 'blue';
+
+        const formattedMessage = message.replace(/\n/g, '<br>');
+        logArea.innerHTML += `<span style="color:${color};">[${now}] ${formattedMessage}</span><br>`;
+        logArea.scrollTop = logArea.scrollHeight; 
+    }
+    
+    function displayJsonData(topic, data) {
+        let output = `<span style="font-weight: bold; color: #1a7e2b;">[${new Date().toLocaleTimeString()}] TOPIC: ${topic}</span>\n\n`;
+        try {
+            output += JSON.stringify(data, null, 4);
+        } catch (e) {
+            output += "Error memformat data JSON.";
+        }
+        jsonDisplayArea.textContent = output;
+    }
+
+    function updateUiForConnected() {
+        connectionStatus.innerHTML = "Status: **Connected**";
+        connectBtn.disabled = true;
+        disconnectBtn.disabled = false;
+        subscribeBtn.disabled = false;
+        publishBtn.disabled = false;
+        unsubscribeBtn.disabled = false;
+    }
+
+    function updateUiForDisconnected() {
+        connectionStatus.innerHTML = "Status: **Disconnected**";
+        connectBtn.disabled = false;
+        disconnectBtn.disabled = true;
+        subscribeBtn.disabled = true;
+        publishBtn.disabled = true;
+        unsubscribeBtn.disabled = true;
+    }
+    
+    // --- FUNGSI LOCAL STORAGE ---
+    
+    function saveSettings() {
+        const settings = {
+            host: brokerIpInput.value,
+            port: portInput.value,
+            clientId: clientIdInput.value,
+            username: usernameInput.value,
+            password: passwordInput.value,
+            subTopic: subTopicInput.value,
+            pubTopic: pubTopicInput.value
+        };
+        try {
+            localStorage.setItem('mqttClientSettings', JSON.stringify(settings));
+            log("Pengaturan broker disimpan.", 'info');
+        } catch (e) {
+            log("Gagal menyimpan pengaturan.", 'error');
+        }
+    }
+
+    function loadSettings() {
+        try {
+            const storedSettings = localStorage.getItem('mqttClientSettings');
+            if (storedSettings) {
+                const settings = JSON.parse(storedSettings);
+                brokerIpInput.value = settings.host || 'broker.hivemq.com';
+                portInput.value = settings.port || '8000';
+                clientIdInput.value = settings.clientId || '';
+                usernameInput.value = settings.username || '';
+                passwordInput.value = settings.password || '';
+                subTopicInput.value = settings.subTopic || '';
+                pubTopicInput.value = settings.pubTopic || '';
+                log("Pengaturan dimuat dari Local Storage.", 'info');
+            } else {
+                log("Menggunakan pengaturan default.", 'info');
+            }
+        } catch (e) {
+            log("Gagal memuat pengaturan.", 'error');
+        }
+    }
+
+    // --- Penanganan Event Klien MQTT ---
+
+    function onConnect() {
+        log("Koneksi ke Broker **BERHASIL**.", 'success');
+        updateUiForConnected();
+        saveSettings(); // Simpan pengaturan saat berhasil terhubung
+    }
+
+    function onConnectionLost(responseObject) {
+        if (responseObject.errorCode !== 0) {
+            log(`Koneksi terputus: ${responseObject.errorMessage}`, 'error');
+        }
+        client = null;
+        updateUiForDisconnected();
+    }
+
+    function onMessageArrived(message) {
+        const payload = message.payloadString;
+        const topic = message.destinationName;
+        
+        log(`Pesan Diterima | Topik: **${topic}** | QoS: ${message.qos} | Retained: ${message.retained}\nIsi: ${payload.substring(0, 50)}...`, 'message');
+
+        try {
+            const jsonObject = JSON.parse(payload);
+            displayJsonData(topic, jsonObject);
+        } catch (e) {
+            // Bukan JSON, diabaikan
+        }
+    }
+
+    // --- FUNGSI UTAMA (KONEKSI, PUBLISH, SUBSCRIBE) ---
+
+    connectBtn.onclick = () => {
+        const host = brokerIpInput.value;
+        const port = parseInt(portInput.value);
+        const clientId = clientIdInput.value || `web_client_${Math.random().toString(16).substr(2, 8)}`; 
+        const user = usernameInput.value;
+        const pass = passwordInput.value;
+
+        log(`Mencoba koneksi ke ${host}:${port} dengan Client ID: ${clientId}...`);
+        connectionStatus.innerHTML = "Status: **Connecting...**";
+        connectBtn.disabled = true;
+
+        try {
+            // Gunakan path kosong "" sebagai path WebSocket yang paling umum
+            client = new Paho.MQTT.Client(host, port, "", clientId); 
+        } catch (e) {
+            log(`Kesalahan inisialisasi klien: ${e.message}`, 'error');
+            updateUiForDisconnected();
+            return;
+        }
+        
+        client.onConnectionLost = onConnectionLost;
+        client.onMessageArrived = onMessageArrived;
+
+        const connectOptions = {
+            onSuccess: onConnect,
+            onFailure: (response) => {
+                log(`Koneksi GAGAL: ${response.errorMessage}`, 'error');
+                updateUiForDisconnected();
+            },
+            userName: user,
+            password: pass,
+            cleanSession: true
+        };
+
+        client.connect(connectOptions);
+    };
+
+    disconnectBtn.onclick = () => {
+        if (client && client.isConnected()) {
+            client.disconnect();
+            log("Diskoneksi dari Broker.", 'info');
+        }
+        updateUiForDisconnected();
+    };
+
+    subscribeBtn.onclick = () => {
+        if (!client || !client.isConnected()) {
+            log("Gagal subscribe. Klien tidak terhubung.", 'error');
+            return;
+        }
+        const topic = subTopicInput.value;
+        const qos = parseInt(subQosSelect.value);
+
+        if (!topic) {
+            log("Topik subscribe tidak boleh kosong.", 'error');
+            return;
+        }
+
+        client.subscribe(topic, {
+            qos: qos,
+            onSuccess: () => {
+                log(`Berhasil **SUBSCRIBE** ke topik: "${topic}" (QoS ${qos})`, 'success');
+                saveSettings(); // Simpan topik subscribe
+            },
+            onFailure: (err) => {
+                log(`Gagal SUBSCRIBE ke topik: ${err.errorMessage}`, 'error');
+            }
+        });
+    };
+
+    unsubscribeBtn.onclick = () => {
+        if (!client || !client.isConnected()) {
+            log("Gagal unsubscribe. Klien tidak terhubung.", 'error');
+            return;
+        }
+        const topic = subTopicInput.value;
+        if (!topic) {
+            log("Topik unsubscribe tidak boleh kosong.", 'error');
+            return;
+        }
+        client.unsubscribe(topic, {
+            onSuccess: () => {
+                log(`Berhasil **UNSUBSCRIBE** dari topik: "${topic}"`, 'success');
+            },
+            onFailure: (err) => {
+                log(`Gagal UNSUBSCRIBE dari topik: ${err.errorMessage}`, 'error');
+            }
+        });
+    };
+
+    publishBtn.onclick = () => {
+        if (!client || !client.isConnected()) {
+            log("Gagal publish. Klien tidak terhubung.", 'error');
+            return;
+        }
+
+        const topic = pubTopicInput.value;
+        const payload = messageTextarea.value;
+        const qos = parseInt(pubQosSelect.value);
+        const retained = retainedSelect.value === 'true';
+
+        if (!topic || !payload) {
+            log("Topik dan Pesan publish tidak boleh kosong.", 'error');
+            return;
+        }
+        
+        const message = new Paho.MQTT.Message(payload);
+        message.destinationName = topic;
+        message.qos = qos;
+        message.retained = retained;
+
+        try {
+            client.send(message);
+            log(`Berhasil **PUBLISH** ke topik: "${topic}" (QoS ${qos}, Retained: ${retained}) | Pesan: "${payload.substring(0, 50)}..."`, 'success');
+            saveSettings(); // Simpan topik publish
+        } catch (e) {
+            log(`Gagal mengirim pesan: ${e.message}`, 'error');
+        }
+    };
+    
+    // --- FUNGSI CLEAR LOG ---
+    clearLogBtn.onclick = () => {
+        logArea.innerHTML = '';
+        jsonDisplayArea.textContent = 'Belum ada data JSON yang diterima.';
+        log("Log dan area display JSON telah dibersihkan.", 'info');
+    };
+
+    // --- INISIALISASI ---
+    loadSettings(); // Muat pengaturan saat aplikasi dimuat
+    updateUiForDisconnected();
+    log("Klien MQTT siap. Isi detail broker dan tekan Connect.");
+</script>
+
+</body>
+</html>
